@@ -1,0 +1,61 @@
+//@version=5
+indicator("NQ Trend Pullback Entry — ENTER NOW (one alert)", overlay=true, timeframe_gaps=true)
+
+sess      = input.session("1430-1530", "London session window", confirm=true)
+tz        = input.string("Europe/London", "Session timezone")
+emaLen    = input.int(200, "EMA (trend)")
+smaFast   = input.int(8,   "Green SMA (pullback top)")
+smaSlow   = input.int(13,  "Red SMA (pullback bottom)")
+slopeLook = input.int(5,   "EMA slope lookback bars")
+resetLB   = input.int(20,  "Bars required high/low break after red tap")
+
+ema200 = ta.ema(close, emaLen)
+sma8   = ta.sma(close, smaFast)
+sma13  = ta.sma(close, smaSlow)
+
+inWindow = not na(time(timeframe.period, sess, tz))
+
+longBias  = close > ema200 and ema200 > ema200[slopeLook]
+shortBias = close < ema200 and ema200 < ema200[slopeLook]
+
+pulledLong  = low < sma8  and low > sma13
+pulledShort = high > sma8 and high < sma13
+
+var bool   longInvalid = false
+var bool   shortInvalid = false
+var float  longHL = na
+var float  shortHL = na
+
+redTouchedLong  = low <= sma13
+redTouchedShort = high >= sma13
+
+if redTouchedLong
+    longInvalid := True
+    longHL := ta.highest(high, resetLB)
+if redTouchedShort
+    shortInvalid := True
+    shortHL := ta.lowest(low, resetLB)
+
+if longInvalid and close > nz(longHL, high)
+    longInvalid := False
+if shortInvalid and close < nz(shortHL, low)
+    shortInvalid := False
+
+bullC = close > open
+bearC = close < open
+
+longTrigger  = bullC  and close > sma8
+shortTrigger = bearC and close < sma8
+
+enterLong  = inWindow and longBias  and pulledLong  and longTrigger  and not longInvalid
+enterShort = inWindow and shortBias and pulledShort and shortTrigger and not shortInvalid
+
+plot(ema200,  "EMA200", color=color.new(color.blue, 0))
+plot(sma8,    "SMA8",   color=color.new(color.green, 0))
+plot(sma13,   "SMA13",  color=color.new(color.red, 0))
+plotshape(enterLong,  title="ENTER NOW (BUY)",  style=shape.labelup,   text="ENTER NOW\nBUY",  location=location.belowbar, size=size.tiny)
+plotshape(enterShort, title="ENTER NOW (SELL)", style=shape.labeldown, text="ENTER NOW\nSELL", location=location.abovebar, size=size.tiny)
+
+dirTxt = enterLong ? "BUY" : enterShort ? "SELL" : ""
+if (enterLong or enterShort)
+    alert('{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","dir":"'+dirTxt+'","price":"{{close}}","note":"NQ Trend Pullback Entry"}', alert.freq_once_per_bar_close)
